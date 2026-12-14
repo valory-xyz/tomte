@@ -1,0 +1,25 @@
+name: Dependency audit
+description: Fail on high or critical advisories in production dependencies, unless they are on the allowlist
+inputs:
+  locks:
+    description: Lock files to check, separated by spaces or newlines (uv.lock, poetry.lock, requirements*.txt, go.mod)
+    required: true
+  export-args:
+    description: Extra `uv export` arguments for uv.lock files, for example `--extra=serving`. Each line is a separate export.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      with:
+        version: 0.13.15
+        enable-cache: false
+    - name: Audit production dependencies
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        LOCKS: ${{ inputs.locks }}
+        EXPORT_ARGS: ${{ inputs.export-args }}
+      run: |
+        set -f # $LOCKS is split on whitespace, but not expanded as a glob.
+        uv run --no-config --no-project --script "$GITHUB_ACTION_PATH/audit.py" --export-args="$EXPORT_ARGS" $LOCKS
