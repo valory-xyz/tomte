@@ -109,6 +109,75 @@ Truthy spellings: `true`, `1`, `yes`, `on` (case-insensitive). Without
 opt-in, non-fleet `tomte[black]` / `tomte[mypy]` consumers see no
 config injection.
 
+## Dependency audit action
+
+The `dependency-audit` GitHub action fails a pull request when a production
+dependency has a high or critical advisory in the
+[GitHub Advisory Database](https://github.com/advisories). To use it, add a
+job to a workflow that runs on pull requests, and replace `COMMIT_SHA` with the
+full hash of a tomte commit:
+
+```yaml
+audit:
+  name: Dependency audit
+  runs-on: ubuntu-latest
+  permissions:
+    contents: read
+  steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+    - uses: valory-xyz/tomte/.github/actions/dependency-audit@COMMIT_SHA
+      with:
+        locks: uv.lock
+```
+
+The action needs no secrets, so it also works on pull requests from forks.
+
+`locks` takes one or more paths, separated by spaces or newlines. What counts
+as a production dependency depends on the file:
+
+| Lock file | Production dependencies |
+|---|---|
+| `uv.lock` | The dependencies of every workspace member, without dependency groups or extras |
+| `poetry.lock` (Poetry 2) | The main group, which includes every extra |
+| `requirements*.txt` | Every package pinned with `==` |
+| `go.mod` | Every required module, because the file doesn't mark test-only modules |
+
+If a `uv.lock` project ships extras, list them in `export-args`. Each line is a
+separate `uv export`, so put extras that conflict on different lines:
+
+```yaml
+export-args: |
+  --extra=serving
+  --extra=training
+```
+
+The action prints a warning for each dependency that it can't check, such as a
+package from git or an unpinned requirement. If `export-args` is empty, it also
+prints a warning for each `uv.lock` extra.
+
+To accept an advisory that you can't fix, add an entry to
+`.supply-chain/ghsa-allowlist.json`:
+
+```json
+{
+  "entries": [
+    {
+      "id": "GHSA-xxxx-xxxx-xxxx",
+      "package": "example-package",
+      "reason": "Why the vulnerable code can't be reached from this repo",
+      "review": "2027-03-31"
+    }
+  ]
+}
+```
+
+Every field is required. The action fails when an entry is incomplete, and from
+the day after its `review` date.
+
+The action also fails when it can't read the advisory database, a lock file, or
+the allowlist. In that case, the error starts with
+`Dependency audit did not run`.
+
 ## Development:
 
 ### Install deps:
